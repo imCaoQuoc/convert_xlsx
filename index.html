@@ -1,0 +1,1431 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto Report Generator</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #1f2933;
+      --muted: #5f6b7a;
+      --line: #d8dee8;
+      --accent: #1769aa;
+      --accent-dark: #0f4e82;
+      --danger: #b42318;
+      --success: #0b6b3a;
+      --warning: #8a4b00;
+      --shadow: 0 12px 32px rgba(22, 34, 51, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, Helvetica, sans-serif;
+      line-height: 1.45;
+    }
+
+    main {
+      width: min(1100px, calc(100% - 32px));
+      margin: 32px auto;
+    }
+
+    .app-header {
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .form-panel {
+      padding: 22px;
+    }
+
+    .side-panel {
+      padding: 18px;
+      position: sticky;
+      top: 20px;
+    }
+
+    .section-title {
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #273444;
+    }
+
+    input,
+    select,
+    button {
+      font: inherit;
+    }
+
+    input,
+    select {
+      width: 100%;
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 9px 11px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(23, 105, 170, 0.12);
+    }
+
+    input[type="file"] {
+      padding: 8px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .warning {
+      border-left: 4px solid #d9822b;
+      background: #fff7ed;
+      color: #713f12;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 22px;
+    }
+
+    button {
+      min-height: 42px;
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-dark);
+    }
+
+    button.secondary {
+      background: #eef3f8;
+      color: #17496d;
+      border: 1px solid #c8d7e6;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .status-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 520px;
+      overflow: auto;
+      padding-right: 3px;
+    }
+
+    .status-item {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fbfcfe;
+      padding: 9px 10px;
+      font-size: 13px;
+      color: var(--muted);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .status-item.success {
+      color: var(--success);
+      border-color: #bbdfcb;
+      background: #f0f9f4;
+    }
+
+    .status-item.error {
+      color: var(--danger);
+      border-color: #f0b8b2;
+      background: #fff4f2;
+    }
+
+    .status-item.warning {
+      color: var(--warning);
+      border-color: #f3d1a6;
+      background: #fff8ed;
+      margin: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      border-top-color: #fff;
+      border-radius: 999px;
+      display: inline-block;
+      margin-right: 8px;
+      vertical-align: -2px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 860px) {
+      main {
+        width: min(100% - 24px, 720px);
+        margin: 22px auto;
+      }
+
+      .layout,
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .side-panel {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="app-header">
+      <h1>Auto Report Generator</h1>
+      <p class="subtitle">Tổng hợp Daily Task vào biểu mẫu báo cáo Excel.</p>
+    </header>
+
+    <div class="layout">
+      <section class="panel form-panel" aria-label="Cấu hình báo cáo">
+        <div class="warning">
+          API key được dùng trực tiếp trong trình duyệt và chỉ lưu trong sessionStorage của tab hiện tại.
+        </div>
+
+        <div class="grid">
+          <div class="field full">
+            <label for="apiKey">OpenAI API Key</label>
+            <input id="apiKey" type="password" autocomplete="off" placeholder="sk-...">
+            <span class="hint">Key không được ghi vào file Excel đầu ra.</span>
+          </div>
+
+          <div class="field">
+            <label for="sourceFile">Daily Task</label>
+            <input id="sourceFile" type="file" accept=".xlsx,.xlsm,.xls">
+          </div>
+
+          <div class="field">
+            <label for="targetFile">Báo cáo mẫu</label>
+            <input id="targetFile" type="file" accept=".xlsx,.xlsm">
+          </div>
+
+          <div class="field hidden" id="sourceSheetField">
+            <label for="sourceSheet">Sheet nguồn</label>
+            <select id="sourceSheet"></select>
+          </div>
+
+          <div class="field hidden" id="targetSheetField">
+            <label for="targetSheet">Sheet đích</label>
+            <select id="targetSheet"></select>
+          </div>
+
+          <div class="field">
+            <label for="startDate">Start Date</label>
+            <input id="startDate" type="date">
+          </div>
+
+          <div class="field">
+            <label for="endDate">End Date</label>
+            <input id="endDate" type="date">
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="processBtn" class="primary" type="button" disabled>Xử lý &amp; Tạo báo cáo</button>
+          <button id="downloadBtn" class="secondary hidden" type="button">Download</button>
+        </div>
+      </section>
+
+      <aside class="panel side-panel" aria-label="Trạng thái xử lý">
+        <h2 class="section-title">Trạng thái</h2>
+        <div id="statusBox" class="status-box">
+          <div class="status-item">Chọn file nguồn, file đích, sheet và khoảng ngày để bắt đầu.</div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const SS_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const XML_NS = "http://www.w3.org/XML/1998/namespace";
+    const OPENAI_MODEL = "gpt-4o-mini";
+    const OUTPUT_NAME = "Bao_Cao_Hoan_Thanh.xlsx";
+
+    const state = {
+      apiKey: "",
+      sourceFile: null,
+      sourceBuffer: null,
+      sourceWorkbook: null,
+      targetFile: null,
+      targetBuffer: null,
+      targetZip: null,
+      targetSheets: [],
+      downloadUrl: null,
+      lastBlob: null
+    };
+
+    const el = {
+      apiKey: document.getElementById("apiKey"),
+      sourceFile: document.getElementById("sourceFile"),
+      targetFile: document.getElementById("targetFile"),
+      sourceSheetField: document.getElementById("sourceSheetField"),
+      targetSheetField: document.getElementById("targetSheetField"),
+      sourceSheet: document.getElementById("sourceSheet"),
+      targetSheet: document.getElementById("targetSheet"),
+      startDate: document.getElementById("startDate"),
+      endDate: document.getElementById("endDate"),
+      processBtn: document.getElementById("processBtn"),
+      downloadBtn: document.getElementById("downloadBtn"),
+      statusBox: document.getElementById("statusBox")
+    };
+
+    init();
+
+    function init() {
+      const savedKey = sessionStorage.getItem("openai_api_key") || "";
+      state.apiKey = savedKey;
+      el.apiKey.value = savedKey;
+
+      el.apiKey.addEventListener("input", () => {
+        state.apiKey = el.apiKey.value.trim();
+        if (state.apiKey) {
+          sessionStorage.setItem("openai_api_key", state.apiKey);
+        } else {
+          sessionStorage.removeItem("openai_api_key");
+        }
+        updateProcessButton();
+      });
+
+      el.sourceFile.addEventListener("change", handleSourceFile);
+      el.targetFile.addEventListener("change", handleTargetFile);
+      el.sourceSheet.addEventListener("change", updateProcessButton);
+      el.targetSheet.addEventListener("change", updateProcessButton);
+      el.startDate.addEventListener("change", updateProcessButton);
+      el.endDate.addEventListener("change", updateProcessButton);
+      el.processBtn.addEventListener("click", processReport);
+      el.downloadBtn.addEventListener("click", () => {
+        if (state.downloadUrl) triggerDownload(state.downloadUrl, OUTPUT_NAME);
+      });
+    }
+
+    async function handleSourceFile(event) {
+      resetOutput();
+      const file = event.target.files[0];
+      state.sourceFile = file || null;
+      state.sourceBuffer = null;
+      state.sourceWorkbook = null;
+      el.sourceSheetField.classList.add("hidden");
+      el.sourceSheet.innerHTML = "";
+      updateProcessButton();
+
+      if (!file) return;
+
+      try {
+        ensureLibraries(["XLSX"]);
+        addStatus(`Đang đọc file nguồn: ${file.name}`);
+        const buffer = await readAsArrayBuffer(file);
+        const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+        state.sourceBuffer = buffer;
+        state.sourceWorkbook = workbook;
+        populateSelect(el.sourceSheet, workbook.SheetNames);
+        el.sourceSheetField.classList.remove("hidden");
+        addStatus(`Đã đọc ${workbook.SheetNames.length} sheet nguồn.`, "success");
+      } catch (error) {
+        addStatus(`Không đọc được file nguồn: ${error.message}`, "error");
+      } finally {
+        updateProcessButton();
+      }
+    }
+
+    async function handleTargetFile(event) {
+      resetOutput();
+      const file = event.target.files[0];
+      state.targetFile = file || null;
+      state.targetBuffer = null;
+      state.targetZip = null;
+      state.targetSheets = [];
+      el.targetSheetField.classList.add("hidden");
+      el.targetSheet.innerHTML = "";
+      updateProcessButton();
+
+      if (!file) return;
+
+      try {
+        ensureLibraries(["JSZip"]);
+        addStatus(`Đang đọc file báo cáo mẫu: ${file.name}`);
+        const buffer = await readAsArrayBuffer(file);
+        const zip = await JSZip.loadAsync(buffer);
+        const sheets = await readWorkbookSheets(zip);
+        state.targetBuffer = buffer;
+        state.targetZip = zip;
+        state.targetSheets = sheets;
+        populateSelect(el.targetSheet, sheets.map(sheet => sheet.name));
+        el.targetSheetField.classList.remove("hidden");
+        addStatus(`Đã đọc ${sheets.length} sheet đích.`, "success");
+      } catch (error) {
+        addStatus(`Không đọc được file báo cáo mẫu: ${error.message}`, "error");
+      } finally {
+        updateProcessButton();
+      }
+    }
+
+    async function processReport() {
+      if (!validateReady()) return;
+
+      resetOutput();
+      setBusy(true);
+      clearStatus();
+
+      try {
+        addStatus("Đang trích xuất Daily Task...");
+        const start = parseInputDate(el.startDate.value);
+        const end = parseInputDate(el.endDate.value);
+        if (start.getTime() > end.getTime()) {
+          throw new Error("Start Date không được lớn hơn End Date.");
+        }
+
+        const groupedTasks = extractTasks({
+          workbook: state.sourceWorkbook,
+          sheetName: el.sourceSheet.value,
+          start,
+          end
+        });
+
+        const taskCount = Object.values(groupedTasks).reduce((total, tasks) => total + tasks.length, 0);
+        if (!taskCount) {
+          const stats = groupedTasks.__stats || {};
+          if (stats.rowsInRange > 0) {
+            throw new Error("Có task trong khoảng ngày đã chọn nhưng không có task trạng thái 1.");
+          }
+          throw new Error("Không có task trong khoảng ngày đã chọn.");
+        }
+        addStatus(`Đã tìm thấy ${taskCount} task trong ${Object.keys(groupedTasks).length} ngày.`, "success");
+
+        addStatus("Đang gọi OpenAI để rút gọn nội dung...");
+        const summarized = await summarizeWithOpenAI(groupedTasks, state.apiKey);
+        addStatus("OpenAI đã trả về JSON hợp lệ.", "success");
+
+        addStatus("Đang ghi dữ liệu vào workbook mẫu...");
+        const outputBlob = await patchTargetWorkbook(summarized, el.targetSheet.value);
+        state.lastBlob = outputBlob;
+        state.downloadUrl = URL.createObjectURL(outputBlob);
+        el.downloadBtn.classList.remove("hidden");
+        triggerDownload(state.downloadUrl, OUTPUT_NAME);
+        addStatus(`Hoàn tất. File đã sẵn sàng: ${OUTPUT_NAME}`, "success");
+      } catch (error) {
+        addStatus(error.message || String(error), "error");
+      } finally {
+        setBusy(false);
+        updateProcessButton();
+      }
+    }
+
+    function validateReady() {
+      if (!state.apiKey) {
+        addStatus("Vui lòng nhập OpenAI API Key.", "error");
+        return false;
+      }
+      if (!state.sourceWorkbook || !state.targetZip) {
+        addStatus("Vui lòng upload đủ file nguồn và file đích.", "error");
+        return false;
+      }
+      if (!el.sourceSheet.value || !el.targetSheet.value) {
+        addStatus("Vui lòng chọn sheet nguồn và sheet đích.", "error");
+        return false;
+      }
+      if (!el.startDate.value || !el.endDate.value) {
+        addStatus("Vui lòng chọn Start Date và End Date.", "error");
+        return false;
+      }
+      return true;
+    }
+
+    function updateProcessButton() {
+      const ready = Boolean(
+        state.apiKey &&
+        state.sourceWorkbook &&
+        state.targetZip &&
+        el.sourceSheet.value &&
+        el.targetSheet.value &&
+        el.startDate.value &&
+        el.endDate.value
+      );
+      el.processBtn.disabled = !ready || el.processBtn.dataset.busy === "true";
+    }
+
+    function setBusy(isBusy) {
+      el.processBtn.dataset.busy = isBusy ? "true" : "false";
+      if (isBusy) {
+        el.processBtn.innerHTML = '<span class="spinner"></span>Đang xử lý';
+      } else {
+        el.processBtn.textContent = "Xử lý & Tạo báo cáo";
+      }
+    }
+
+    function resetOutput() {
+      if (state.downloadUrl) URL.revokeObjectURL(state.downloadUrl);
+      state.downloadUrl = null;
+      state.lastBlob = null;
+      el.downloadBtn.classList.add("hidden");
+    }
+
+    function clearStatus() {
+      el.statusBox.innerHTML = "";
+    }
+
+    function addStatus(message, type = "") {
+      if (el.statusBox.children.length === 1 && el.statusBox.textContent.includes("Chọn file nguồn")) {
+        clearStatus();
+      }
+      const item = document.createElement("div");
+      item.className = `status-item${type ? ` ${type}` : ""}`;
+      item.textContent = message;
+      el.statusBox.appendChild(item);
+      el.statusBox.scrollTop = el.statusBox.scrollHeight;
+    }
+
+    function populateSelect(select, names) {
+      select.innerHTML = "";
+      for (const name of names) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      }
+    }
+
+    function readAsArrayBuffer(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("Không đọc được file."));
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function extractTasks({ workbook, sheetName, start, end }) {
+      const sheet = workbook.Sheets[sheetName];
+      if (!sheet) throw new Error(`Không tìm thấy sheet nguồn: ${sheetName}`);
+
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null, blankrows: false });
+      const headerInfo = findSourceHeader(rows);
+      const grouped = new Map();
+      const stats = { rowsInRange: 0, rowsStatusOneInRange: 0 };
+      const date1904 = Boolean(workbook.Workbook && workbook.Workbook.WBProps && workbook.Workbook.WBProps.date1904);
+
+      for (let rowIndex = headerInfo.rowIndex + 1; rowIndex < rows.length; rowIndex++) {
+        const row = rows[rowIndex];
+        const rawDate = row[headerInfo.dateIndex];
+        const rawTask = row[headerInfo.taskIndex];
+        const rawStatus = row[headerInfo.statusIndex];
+        const rawAssignedBy = row[headerInfo.assigneeIndex];
+        const task = typeof rawTask === "string" ? rawTask.trim() : String(rawTask || "").trim();
+        const assignedBy = typeof rawAssignedBy === "string" ? rawAssignedBy.trim() : String(rawAssignedBy || "").trim();
+
+        if (!rawDate || !task) continue;
+
+        const date = parseWorkbookDate(rawDate, date1904);
+        if (!date) continue;
+
+        const time = stripTime(date).getTime();
+        if (time < start.getTime() || time > end.getTime()) continue;
+
+        stats.rowsInRange += 1;
+        if (!isStatusOne(rawStatus)) continue;
+        stats.rowsStatusOneInRange += 1;
+
+        const key = formatDDMMYYYY(date);
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push({
+          id: `r${rowIndex + 1}`,
+          task,
+          assignedBy
+        });
+      }
+
+      const result = Object.fromEntries([...grouped.entries()].sort(([a], [b]) => parseDDMMYYYY(a) - parseDDMMYYYY(b)));
+      Object.defineProperty(result, "__stats", { value: stats, enumerable: false });
+      return result;
+    }
+
+    function findSourceHeader(rows) {
+      for (let rowIndex = 0; rowIndex < Math.min(rows.length, 30); rowIndex++) {
+        const row = rows[rowIndex] || [];
+        const normalized = row.map(value => normalizeText(value));
+        const dateIndex = normalized.findIndex(value => value === "ngay");
+        const taskIndex = normalized.findIndex(value => value === "cong viec");
+        const assigneeIndex = normalized.findIndex(value => value === "nguoi giao");
+        const statusIndex = normalized.findIndex(value => value === "tinh trang");
+
+        if (dateIndex >= 0 && taskIndex >= 0 && assigneeIndex >= 0 && statusIndex >= 0) {
+          return { rowIndex, dateIndex, taskIndex, assigneeIndex, statusIndex };
+        }
+      }
+      throw new Error("Không tìm thấy header nguồn gồm Ngày, Công việc, Người giao, Tình trạng.");
+    }
+
+    function isStatusOne(value) {
+      if (value === true) return true;
+      if (typeof value === "number") return value === 1;
+      const normalized = String(value || "").trim().toLowerCase();
+      return normalized === "1" || normalized === "true";
+    }
+
+    async function summarizeWithOpenAI(groupedTasks, apiKey) {
+      const expectedKeys = Object.keys(groupedTasks);
+      const aiInput = buildAiInput(groupedTasks);
+      const systemPrompt = [
+        "Bạn là trợ lý tổng hợp báo cáo.",
+        "Tôi sẽ cung cấp một JSON chứa danh sách record công việc theo ngày, mỗi record có id và task.",
+        "Hãy rút gọn nội dung trong field task.",
+        "Bắt buộc giữ lại tên đối tác/công ty/đơn vị. Không được bỏ tên công ty.",
+        "Nếu task có prefix tên công ty hoặc đối tác trước dấu hai chấm (:), hãy giữ nguyên prefix đó.",
+        "Loại bỏ chủ ngữ giao tiếp (Em, Chị, Anh, Mình...), chỉ giữ lại động từ hành động và đối tượng sau khi đã giữ tên công ty.",
+        "Trả về đúng các key ngày ban đầu, mỗi key là một mảng record gồm đúng id và task đã rút gọn.",
+        "Không bọc trong markdown, chỉ trả về JSON thuần hợp lệ."
+      ].join(" ");
+
+      const baseBody = {
+        model: OPENAI_MODEL,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: JSON.stringify(aiInput) }
+        ],
+        response_format: buildJsonSchemaFormat(expectedKeys)
+      };
+
+      let data;
+      try {
+        data = await postOpenAI(baseBody, apiKey);
+      } catch (error) {
+        if (!looksLikeResponseFormatError(error)) throw error;
+        addStatus("Structured JSON schema bị API từ chối, thử lại bằng json_object.", "warning");
+        data = await postOpenAI({ ...baseBody, response_format: { type: "json_object" } }, apiKey);
+      }
+
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (!content) throw new Error("OpenAI không trả về nội dung.");
+
+      let parsed;
+      try {
+        parsed = JSON.parse(content);
+      } catch (error) {
+        throw new Error("OpenAI trả về JSON không hợp lệ.");
+      }
+
+      return validateAiJson(parsed, groupedTasks);
+    }
+
+    function buildJsonSchemaFormat(keys) {
+      const properties = {};
+      for (const key of keys) {
+        properties[key] = {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              id: { type: "string" },
+              task: { type: "string" }
+            },
+            required: ["id", "task"]
+          }
+        };
+      }
+      return {
+        type: "json_schema",
+        json_schema: {
+          name: "daily_report_tasks",
+          strict: true,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties,
+            required: keys
+          }
+        }
+      };
+    }
+
+    async function postOpenAI(body, apiKey) {
+      const response = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(body)
+      }, 120000);
+
+      const text = await response.text();
+      let payload = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = { raw: text };
+        }
+      }
+
+      if (!response.ok) {
+        const message = payload && payload.error && payload.error.message
+          ? payload.error.message
+          : `OpenAI API lỗi HTTP ${response.status}.`;
+        const error = new Error(message);
+        error.status = response.status;
+        error.payload = payload;
+        throw error;
+      }
+      return payload;
+    }
+
+    function fetchWithTimeout(url, options, timeoutMs) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      return fetch(url, { ...options, signal: controller.signal })
+        .catch(error => {
+          if (error.name === "AbortError") throw new Error("OpenAI API timeout.");
+          if (error instanceof TypeError) {
+            throw new Error("Không gọi được OpenAI API. Kiểm tra mạng, API key và việc trình duyệt có cho phép gọi trực tiếp từ trang tĩnh hay không.");
+          }
+          throw error;
+        })
+        .finally(() => clearTimeout(timeout));
+    }
+
+    function looksLikeResponseFormatError(error) {
+      const message = normalizeText(error && error.message);
+      return message.includes("response format") || message.includes("json schema") || message.includes("schema");
+    }
+
+    function validateAiJson(parsed, original) {
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("OpenAI JSON phải là object theo ngày.");
+      }
+
+      const result = {};
+      for (const key of Object.keys(original)) {
+        if (!Array.isArray(parsed[key])) {
+          throw new Error(`OpenAI JSON thiếu mảng task cho ngày ${key}.`);
+        }
+
+        const summarizedById = new Map();
+        for (const item of parsed[key]) {
+          if (item && typeof item === "object" && item.id) {
+            summarizedById.set(String(item.id), String(item.task || "").trim());
+          }
+        }
+
+        result[key] = original[key].map((record, index) => {
+          const summarized = summarizedById.get(record.id) || (parsed[key][index] && typeof parsed[key][index] === "object" ? String(parsed[key][index].task || "").trim() : "");
+          return {
+            ...record,
+            task: restoreCompanyPrefix(record.task, summarized || record.task)
+          };
+        });
+
+        if (parsed[key].length !== original[key].length) {
+          addStatus(`Ngày ${key}: số task AI trả về (${parsed[key].length}) khác số task nguồn (${original[key].length}).`, "warning");
+        }
+      }
+      return result;
+    }
+
+    function buildAiInput(groupedTasks) {
+      const input = {};
+      for (const [dateKey, records] of Object.entries(groupedTasks)) {
+        input[dateKey] = records.map(record => ({
+          id: record.id,
+          task: record.task
+        }));
+      }
+      return input;
+    }
+
+    function restoreCompanyPrefix(originalTask, summarizedTask) {
+      const prefix = extractLeadingPrefix(originalTask);
+      const summarized = String(summarizedTask || "").trim();
+      if (!prefix || !summarized) return summarized;
+
+      const normalizedPrefix = normalizeText(prefix);
+      const normalizedSummarized = normalizeText(summarized);
+      if (normalizedSummarized.includes(normalizedPrefix)) return summarized;
+
+      return `${prefix}: ${summarized.replace(/^:\s*/, "")}`;
+    }
+
+    function extractLeadingPrefix(task) {
+      const text = String(task || "").trim();
+      const colonIndex = text.indexOf(":");
+      if (colonIndex < 2 || colonIndex > 180) return "";
+
+      const prefix = text.slice(0, colonIndex).trim();
+      if (!prefix || /^\d{1,2}$/.test(prefix)) return "";
+      return prefix;
+    }
+
+    async function readWorkbookSheets(zip) {
+      const workbookFile = zip.file("xl/workbook.xml");
+      const relsFile = zip.file("xl/_rels/workbook.xml.rels");
+      if (!workbookFile || !relsFile) throw new Error("Workbook thiếu xl/workbook.xml hoặc relationships.");
+
+      const workbookDoc = parseXml(await workbookFile.async("string"));
+      const relsDoc = parseXml(await relsFile.async("string"));
+      const relMap = new Map();
+
+      for (const rel of elementsByLocalName(relsDoc, "Relationship")) {
+        relMap.set(rel.getAttribute("Id"), rel.getAttribute("Target"));
+      }
+
+      return elementsByLocalName(workbookDoc, "sheet").map(sheet => {
+        const relationshipId = sheet.getAttribute("r:id") || sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+        const target = relMap.get(relationshipId);
+        if (!target) throw new Error(`Không tìm thấy relationship cho sheet ${sheet.getAttribute("name")}.`);
+        return {
+          name: sheet.getAttribute("name"),
+          path: normalizeWorkbookTarget(target)
+        };
+      });
+    }
+
+    async function patchTargetWorkbook(dataByDate, targetSheetName) {
+      const zip = await JSZip.loadAsync(state.targetBuffer);
+      const sheets = await readWorkbookSheets(zip);
+      const targetSheet = sheets.find(sheet => sheet.name === targetSheetName);
+      if (!targetSheet) throw new Error(`Không tìm thấy sheet đích: ${targetSheetName}`);
+
+      const worksheetFile = zip.file(targetSheet.path);
+      if (!worksheetFile) throw new Error(`Không tìm thấy worksheet XML: ${targetSheet.path}`);
+
+      const sharedStrings = await readSharedStrings(zip);
+      const worksheetDoc = parseXml(await worksheetFile.async("string"));
+      const warnings = [];
+
+      for (const [dateKey, tasks] of Object.entries(dataByDate).sort(([a], [b]) => parseDDMMYYYY(a) - parseDDMMYYYY(b))) {
+        const match = findDateBlock(worksheetDoc, sharedStrings, dateKey);
+        if (!match) {
+          throw new Error(`Không tìm thấy block "Ngày: ${dateKey}" trong sheet đích.`);
+        }
+        if (match.duplicates.length) {
+          warnings.push(`Ngày ${dateKey} có block trùng ở dòng ${match.duplicates.join(", ")}; đã dùng dòng ${match.dateRowNumber}.`);
+        }
+
+        const headerRow = findHeaderRowAfter(worksheetDoc, sharedStrings, match.dateRowNumber);
+        if (!headerRow) {
+          throw new Error(`Không tìm thấy header Stt / I/ Nội dung sau ngày ${dateKey}.`);
+        }
+
+        const boundary = findBlockBoundary(worksheetDoc, sharedStrings, getRowNumber(headerRow));
+        replaceTaskRows(worksheetDoc, sharedStrings, getRowNumber(headerRow) + 1, boundary, tasks);
+        addStatus(`Đã ghi ${tasks.length} task cho ngày ${dateKey}.`, "success");
+      }
+
+      for (const warning of warnings) addStatus(warning, "warning");
+
+      updateWorksheetDimension(worksheetDoc);
+      const xml = new XMLSerializer().serializeToString(worksheetDoc);
+      zip.file(targetSheet.path, xml);
+      const blob = await zip.generateAsync({
+        type: "blob",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        compression: "DEFLATE"
+      });
+      return blob;
+    }
+
+    async function readSharedStrings(zip) {
+      const file = zip.file("xl/sharedStrings.xml");
+      if (!file) return [];
+
+      const doc = parseXml(await file.async("string"));
+      return elementsByLocalName(doc, "si").map(si => {
+        return elementsByLocalName(si, "t").map(t => t.textContent || "").join("");
+      });
+    }
+
+    function findDateBlock(doc, sharedStrings, dateKey) {
+      const matches = getWorksheetRows(doc)
+        .map(row => ({ row, rowNumber: getRowNumber(row), text: getCellText(getCellByColumn(row, "A"), sharedStrings) }))
+        .filter(item => extractDateKeyFromLabel(item.text) === dateKey);
+
+      if (!matches.length) return null;
+      return {
+        dateRow: matches[0].row,
+        dateRowNumber: matches[0].rowNumber,
+        duplicates: matches.slice(1).map(item => item.rowNumber)
+      };
+    }
+
+    function findHeaderRowAfter(doc, sharedStrings, dateRowNumber) {
+      const rows = getWorksheetRows(doc).filter(row => {
+        const rowNumber = getRowNumber(row);
+        return rowNumber > dateRowNumber && rowNumber <= dateRowNumber + 8;
+      });
+
+      for (const row of rows) {
+        const values = getRowValues(row, sharedStrings).map(value => normalizeText(value));
+        const hasStt = values.some(value => value === "stt");
+        const hasContent = values.some(value => value.includes("i/ noi dung"));
+        if (hasStt && hasContent) return row;
+      }
+      return null;
+    }
+
+    function findBlockBoundary(doc, sharedStrings, headerRowNumber) {
+      const rows = getWorksheetRows(doc).filter(row => getRowNumber(row) > headerRowNumber);
+      for (const row of rows) {
+        const rowNumber = getRowNumber(row);
+        const label = normalizeText(getCellText(getCellByColumn(row, "A"), sharedStrings));
+        if (label.startsWith("tong ket") || /^ngay\s*:/.test(label)) {
+          return rowNumber;
+        }
+      }
+
+      const lastRow = rows.length ? Math.max(...rows.map(getRowNumber)) : headerRowNumber;
+      return lastRow + 1;
+    }
+
+    function replaceTaskRows(doc, sharedStrings, startRow, boundaryRow, tasks) {
+      const sheetData = firstElement(doc, "sheetData");
+      if (!sheetData) throw new Error("Worksheet thiếu sheetData.");
+
+      const currentRows = getWorksheetRows(doc);
+      const rowTemplate = chooseRowTemplate(currentRows, sharedStrings, startRow, boundaryRow);
+      const cellTemplates = buildCellTemplates(currentRows, sharedStrings, rowTemplate, startRow, boundaryRow);
+      const oldSpan = boundaryRow - startRow;
+      const delta = tasks.length - oldSpan;
+      const addBCMerge = updateMergeCells(doc, startRow, boundaryRow, delta, tasks.length);
+
+      for (const row of currentRows) {
+        const rowNumber = getRowNumber(row);
+        if (rowNumber >= startRow && rowNumber < boundaryRow) {
+          sheetData.removeChild(row);
+        }
+      }
+
+      for (const row of getWorksheetRows(doc)) {
+        const rowNumber = getRowNumber(row);
+        if (rowNumber >= boundaryRow) {
+          updateRowNumber(row, rowNumber + delta);
+        }
+      }
+
+      const newRows = tasks.map((record, index) => buildTaskRow(doc, rowTemplate, cellTemplates, startRow + index, index + 1, record));
+      const insertionRef = getWorksheetRows(doc).find(row => getRowNumber(row) >= startRow + tasks.length) || null;
+      for (const row of newRows) {
+        sheetData.insertBefore(row, insertionRef);
+      }
+
+      if (addBCMerge) {
+        ensureBCMerges(doc, startRow, tasks.length);
+      }
+      updateWorksheetDimension(doc);
+    }
+
+    function chooseRowTemplate(rows, sharedStrings, startRow, boundaryRow) {
+      const inBlock = rows.filter(row => {
+        const rowNumber = getRowNumber(row);
+        return rowNumber >= startRow && rowNumber < boundaryRow;
+      });
+      const currentWithContent = inBlock.find(row => getCellByColumn(row, "B"));
+      if (currentWithContent) return currentWithContent;
+      if (inBlock.length) return inBlock[0];
+
+      const globalDataRow = rows.find(row => {
+        const a = getCellText(getCellByColumn(row, "A"), sharedStrings).trim();
+        return /^\d+(\.0)?$/.test(a) && Boolean(getCellByColumn(row, "B"));
+      });
+      if (globalDataRow) return globalDataRow;
+
+      const headerRow = rows.find(row => {
+        const values = getRowValues(row, sharedStrings).map(value => normalizeText(value));
+        return values.some(value => value === "stt") && values.some(value => value.includes("i/ noi dung"));
+      });
+      return headerRow || rows[0];
+    }
+
+    function buildCellTemplates(rows, sharedStrings, rowTemplate, startRow, boundaryRow) {
+      const currentRows = rows.filter(row => {
+        const rowNumber = getRowNumber(row);
+        return rowNumber >= startRow && rowNumber < boundaryRow;
+      });
+      const globalDataRow = rows.find(row => {
+        const a = getCellText(getCellByColumn(row, "A"), sharedStrings).trim();
+        return /^\d+(\.0)?$/.test(a) && Boolean(getCellByColumn(row, "B"));
+      });
+      const headerRow = rows.find(row => {
+        const values = getRowValues(row, sharedStrings).map(value => normalizeText(value));
+        return values.some(value => value === "stt") && values.some(value => value.includes("i/ noi dung"));
+      });
+
+      const templates = {};
+      for (const col of ["A", "B", "D", "E"]) {
+        templates[col] =
+          getCellByColumn(rowTemplate, col) ||
+          firstDefined(currentRows.map(row => getCellByColumn(row, col))) ||
+          getCellByColumn(globalDataRow, col) ||
+          getCellByColumn(headerRow, col) ||
+          null;
+      }
+      return templates;
+    }
+
+    function buildTaskRow(doc, rowTemplate, cellTemplates, rowNumber, taskNumber, record) {
+      const row = rowTemplate ? rowTemplate.cloneNode(true) : doc.createElementNS(SS_NS, "row");
+      row.setAttribute("r", String(rowNumber));
+
+      for (const cell of getCells(row)) {
+        const col = getCellColumn(cell);
+        if (col) cell.setAttribute("r", `${col}${rowNumber}`);
+      }
+
+      const aCell = ensureCell(row, "A", cellTemplates.A, doc, rowNumber);
+      const bCell = ensureCell(row, "B", cellTemplates.B, doc, rowNumber);
+      const dCell = ensureCell(row, "D", cellTemplates.D, doc, rowNumber);
+
+      for (const cell of getCells(row)) {
+        const col = getCellColumn(cell);
+        if (col === "A") {
+          setNumberCell(doc, cell, taskNumber);
+        } else if (col === "B") {
+          setInlineStringCell(doc, cell, record.task);
+        } else if (col === "D") {
+          setInlineStringCell(doc, cell, record.assignedBy);
+        } else {
+          clearCellValue(cell);
+        }
+      }
+
+      aCell.setAttribute("r", `A${rowNumber}`);
+      bCell.setAttribute("r", `B${rowNumber}`);
+      dCell.setAttribute("r", `D${rowNumber}`);
+      return row;
+    }
+
+    function updateMergeCells(doc, startRow, boundaryRow, delta, newCount) {
+      let mergeCells = firstElement(doc, "mergeCells");
+      if (!mergeCells) {
+        if (!newCount) return false;
+        mergeCells = doc.createElementNS(SS_NS, "mergeCells");
+        const sheetData = firstElement(doc, "sheetData");
+        sheetData.parentNode.insertBefore(mergeCells, sheetData.nextSibling);
+      }
+
+      const original = elementsByLocalName(mergeCells, "mergeCell");
+      const adjustedRefs = [];
+      let addBCMerge = hasAnyBCSingleRowMerge(original);
+
+      for (const mergeCell of original) {
+        const ref = mergeCell.getAttribute("ref");
+        const range = parseRangeRef(ref);
+        if (!range) continue;
+
+        const intersects = range.endRow >= startRow && range.startRow < boundaryRow;
+        const inside = range.startRow >= startRow && range.endRow < boundaryRow;
+
+        if (intersects && !inside) {
+          throw new Error(`Merge cell ${ref} cắt ngang vùng ghi dữ liệu, không thể tự động thay block an toàn.`);
+        }
+        if (inside) {
+          if (range.startCol === 2 && range.endCol === 3 && range.startRow === range.endRow) {
+            addBCMerge = true;
+          }
+          continue;
+        }
+
+        if (range.startRow >= boundaryRow) {
+          adjustedRefs.push(shiftRangeRef(range, delta));
+        } else {
+          adjustedRefs.push(ref);
+        }
+      }
+
+      while (mergeCells.firstChild) mergeCells.removeChild(mergeCells.firstChild);
+      for (const ref of adjustedRefs) {
+        const node = doc.createElementNS(SS_NS, "mergeCell");
+        node.setAttribute("ref", ref);
+        mergeCells.appendChild(node);
+      }
+      mergeCells.setAttribute("count", String(adjustedRefs.length));
+      return addBCMerge;
+    }
+
+    function ensureBCMerges(doc, startRow, count) {
+      let mergeCells = firstElement(doc, "mergeCells");
+      if (!mergeCells) {
+        mergeCells = doc.createElementNS(SS_NS, "mergeCells");
+        const sheetData = firstElement(doc, "sheetData");
+        sheetData.parentNode.insertBefore(mergeCells, sheetData.nextSibling);
+      }
+
+      const existing = new Set(elementsByLocalName(mergeCells, "mergeCell").map(node => node.getAttribute("ref")));
+      for (let offset = 0; offset < count; offset++) {
+        const ref = `B${startRow + offset}:C${startRow + offset}`;
+        if (existing.has(ref)) continue;
+        const node = doc.createElementNS(SS_NS, "mergeCell");
+        node.setAttribute("ref", ref);
+        mergeCells.appendChild(node);
+        existing.add(ref);
+      }
+      mergeCells.setAttribute("count", String(elementsByLocalName(mergeCells, "mergeCell").length));
+    }
+
+    function updateWorksheetDimension(doc) {
+      const dimension = firstElement(doc, "dimension");
+      if (!dimension) return;
+
+      const rows = getWorksheetRows(doc);
+      let maxRow = 1;
+      let maxCol = 1;
+      for (const row of rows) {
+        maxRow = Math.max(maxRow, getRowNumber(row));
+        for (const cell of getCells(row)) {
+          const col = getCellColumn(cell);
+          if (col) maxCol = Math.max(maxCol, columnNameToIndex(col));
+        }
+      }
+      dimension.setAttribute("ref", `A1:${indexToColumnName(maxCol)}${maxRow}`);
+    }
+
+    function updateRowNumber(row, rowNumber) {
+      row.setAttribute("r", String(rowNumber));
+      for (const cell of getCells(row)) {
+        const col = getCellColumn(cell);
+        if (col) cell.setAttribute("r", `${col}${rowNumber}`);
+      }
+    }
+
+    function ensureCell(row, colName, templateCell, doc, rowNumber) {
+      const existing = getCellByColumn(row, colName);
+      if (existing) return existing;
+
+      const cell = templateCell ? templateCell.cloneNode(true) : doc.createElementNS(SS_NS, "c");
+      cell.setAttribute("r", `${colName}${rowNumber}`);
+      clearCellValue(cell);
+
+      const targetIndex = columnNameToIndex(colName);
+      const before = getCells(row).find(current => columnNameToIndex(getCellColumn(current)) > targetIndex) || null;
+      row.insertBefore(cell, before);
+      return cell;
+    }
+
+    function setNumberCell(doc, cell, value) {
+      clearCellValue(cell);
+      cell.removeAttribute("t");
+      const v = doc.createElementNS(SS_NS, "v");
+      v.textContent = String(value);
+      cell.appendChild(v);
+    }
+
+    function setInlineStringCell(doc, cell, value) {
+      clearCellValue(cell);
+      cell.setAttribute("t", "inlineStr");
+      const is = doc.createElementNS(SS_NS, "is");
+      const t = doc.createElementNS(SS_NS, "t");
+      t.setAttributeNS(XML_NS, "xml:space", "preserve");
+      t.textContent = String(value || "");
+      is.appendChild(t);
+      cell.appendChild(is);
+    }
+
+    function clearCellValue(cell) {
+      cell.removeAttribute("t");
+      for (const child of [...cell.childNodes]) {
+        if (child.nodeType === 1 && ["v", "is", "f"].includes(child.localName)) {
+          cell.removeChild(child);
+        }
+      }
+    }
+
+    function getWorksheetRows(doc) {
+      const sheetData = firstElement(doc, "sheetData");
+      if (!sheetData) return [];
+      return elementsByLocalName(sheetData, "row").sort((a, b) => getRowNumber(a) - getRowNumber(b));
+    }
+
+    function getRowNumber(row) {
+      return Number(row && row.getAttribute("r"));
+    }
+
+    function getCells(row) {
+      if (!row) return [];
+      return elementsByLocalName(row, "c").sort((a, b) => columnNameToIndex(getCellColumn(a)) - columnNameToIndex(getCellColumn(b)));
+    }
+
+    function getCellByColumn(row, colName) {
+      if (!row) return null;
+      return getCells(row).find(cell => getCellColumn(cell) === colName) || null;
+    }
+
+    function getCellColumn(cell) {
+      if (!cell) return "";
+      const ref = cell.getAttribute("r") || "";
+      const match = ref.match(/^[A-Z]+/i);
+      return match ? match[0].toUpperCase() : "";
+    }
+
+    function getRowValues(row, sharedStrings) {
+      return getCells(row).map(cell => getCellText(cell, sharedStrings));
+    }
+
+    function getCellText(cell, sharedStrings) {
+      if (!cell) return "";
+      const type = cell.getAttribute("t");
+      if (type === "s") {
+        const index = Number(textOfFirst(cell, "v"));
+        return Number.isFinite(index) && sharedStrings[index] !== undefined ? sharedStrings[index] : "";
+      }
+      if (type === "inlineStr") {
+        return elementsByLocalName(cell, "t").map(t => t.textContent || "").join("");
+      }
+      return textOfFirst(cell, "v");
+    }
+
+    function textOfFirst(parent, localName) {
+      const node = elementsByLocalName(parent, localName)[0];
+      return node ? node.textContent || "" : "";
+    }
+
+    function parseXml(xml) {
+      const doc = new DOMParser().parseFromString(xml, "application/xml");
+      const error = doc.getElementsByTagName("parsererror")[0];
+      if (error) throw new Error("Không parse được XML trong workbook.");
+      return doc;
+    }
+
+    function elementsByLocalName(root, localName) {
+      return [...root.getElementsByTagName("*")].filter(node => node.localName === localName);
+    }
+
+    function firstElement(root, localName) {
+      return elementsByLocalName(root, localName)[0] || null;
+    }
+
+    function parseRangeRef(ref) {
+      if (!ref) return null;
+      const parts = ref.split(":");
+      const start = parseCellRef(parts[0]);
+      const end = parseCellRef(parts[1] || parts[0]);
+      if (!start || !end) return null;
+      return {
+        startCol: start.col,
+        startRow: start.row,
+        endCol: end.col,
+        endRow: end.row
+      };
+    }
+
+    function parseCellRef(ref) {
+      const match = String(ref || "").match(/^([A-Z]+)(\d+)$/i);
+      if (!match) return null;
+      return { col: columnNameToIndex(match[1]), row: Number(match[2]) };
+    }
+
+    function shiftRangeRef(range, delta) {
+      const start = `${indexToColumnName(range.startCol)}${range.startRow + delta}`;
+      const end = `${indexToColumnName(range.endCol)}${range.endRow + delta}`;
+      return start === end ? start : `${start}:${end}`;
+    }
+
+    function hasAnyBCSingleRowMerge(mergeNodes) {
+      return mergeNodes.some(node => {
+        const range = parseRangeRef(node.getAttribute("ref"));
+        return range && range.startCol === 2 && range.endCol === 3 && range.startRow === range.endRow;
+      });
+    }
+
+    function normalizeWorkbookTarget(target) {
+      if (target.startsWith("/")) return target.slice(1);
+      if (target.startsWith("xl/")) return target;
+      return `xl/${target}`;
+    }
+
+    function normalizeText(value) {
+      return String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function extractDateKeyFromLabel(value) {
+      const text = normalizeText(value);
+      const match = text.match(/^ngay\s*:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (!match) return null;
+      const day = match[1].padStart(2, "0");
+      const month = match[2].padStart(2, "0");
+      return `${day}/${month}/${match[3]}`;
+    }
+
+    function parseInputDate(value) {
+      const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) throw new Error("Ngày nhập không hợp lệ.");
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+
+    function parseWorkbookDate(value, date1904) {
+      if (value instanceof Date && !Number.isNaN(value.getTime())) return stripTime(value);
+
+      if (typeof value === "number" || /^-?\d+(\.\d+)?$/.test(String(value).trim())) {
+        const parsed = XLSX.SSF.parse_date_code(Number(value), { date1904 });
+        if (!parsed) return null;
+        return new Date(parsed.y, parsed.m - 1, parsed.d);
+      }
+
+      const text = String(value || "").trim();
+      let match = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (match) return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+      match = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      return null;
+    }
+
+    function parseDDMMYYYY(value) {
+      const match = String(value || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (!match) return 0;
+      return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1])).getTime();
+    }
+
+    function stripTime(date) {
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    }
+
+    function formatDDMMYYYY(date) {
+      const day = String(date.getDate()).padStart(2, "0");
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      return `${day}/${month}/${date.getFullYear()}`;
+    }
+
+    function columnNameToIndex(name) {
+      let index = 0;
+      for (const char of String(name || "").toUpperCase()) {
+        index = index * 26 + char.charCodeAt(0) - 64;
+      }
+      return index || 0;
+    }
+
+    function indexToColumnName(index) {
+      let name = "";
+      let value = index;
+      while (value > 0) {
+        const mod = (value - 1) % 26;
+        name = String.fromCharCode(65 + mod) + name;
+        value = Math.floor((value - mod) / 26);
+      }
+      return name || "A";
+    }
+
+    function firstDefined(values) {
+      return values.find(Boolean) || null;
+    }
+
+    function ensureLibraries(names) {
+      const missing = names.filter(name => !window[name]);
+      if (missing.length) {
+        throw new Error(`Không tải được thư viện ${missing.join(", ")}. Cần có internet để tải CDN khi mở trang.`);
+      }
+    }
+
+    function triggerDownload(url, filename) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+  </script>
+</body>
+</html>
